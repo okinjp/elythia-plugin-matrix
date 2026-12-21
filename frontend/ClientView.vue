@@ -70,6 +70,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		v-if="verification != null"
 		:key="verificationKey"
 		:request="verification"
+		:client="client"
 		@done="securityTick++"
 		@close="verification = null"
 	/>

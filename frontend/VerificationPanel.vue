@@ -6,10 +6,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div :class="$style.backdrop">
 	<div :class="$style.dialog" class="_gaps_s" role="dialog" aria-label="端末の検証" data-testid="matrix-verification">
-		<div :class="$style.title">{{ request.isSelfVerification ? '端末の検証' : `${request.otherUserId}の検証` }}</div>
+		<div :class="$style.title">{{ request.isSelfVerification ? '端末の検証' : `${otherName}の検証` }}</div>
 
 		<template v-if="phase === VerificationPhase.Requested && !request.initiatedByMe">
-			<div>{{ request.isSelfVerification ? '自分の別の端末' : request.otherUserId }}から、検証を求められています。</div>
+			<div>{{ request.isSelfVerification ? '自分の別の端末' : otherName }}から、検証を求められています。</div>
 			<div class="_buttons">
 				<MkButton primary :disabled="request.accepting" @click="accept">受け入れる</MkButton>
 				<MkButton @click="cancel">断る</MkButton>
@@ -77,7 +77,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</template>
 
 		<template v-else>
-			<div>検証を取りやめました。<template v-if="request.cancellationCode != null">({{ request.cancellationCode }})</template></div>
+			<div>{{ cancelledMessage }}</div>
 			<div class="_buttons">
 				<MkButton @click="emit('close')">閉じる</MkButton>
 			</div>
@@ -93,10 +93,14 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import qrcode from 'qrcode-generator';
 import { VerificationPhase, VerificationRequestEvent, VerifierEvent } from 'matrix-js-sdk/lib/crypto-api/index.js';
 import type { ShowQrCodeCallbacks, ShowSasCallbacks, VerificationRequest, Verifier } from 'matrix-js-sdk/lib/crypto-api/index.js';
+import type { MatrixClient } from 'matrix-js-sdk';
 import { MkButton } from '@/plugin-api.js';
+import { cancellationMessage } from './verificationText.js';
+import type { Canceller } from './verificationText.js';
 
 const props = defineProps<{
 	request: VerificationRequest;
+	client: MatrixClient;
 }>();
 
 const emit = defineEmits<{
@@ -109,6 +113,30 @@ const tick = ref(0);
 const phase = computed(() => {
 	void tick.value;
 	return props.request.phase;
+});
+// 相手の表示名 (CallPage と揃える)。ルームのメンバーとして取れなければ ID のまま
+const otherName = computed(() => {
+	void tick.value;
+	const roomId = props.request.roomId;
+	if (roomId != null) {
+		const name = props.client.getRoom(roomId)?.getMember(props.request.otherUserId)?.name;
+		if (name != null && name !== '') return name;
+	}
+	return props.request.otherUserId;
+});
+
+// 取りやめたのが誰かと、取りやめの文言。コード (m.user など) は出さない
+const canceller = computed<Canceller>(() => {
+	void tick.value;
+	const by = props.request.cancellingUserId;
+	if (by == null) return 'unknown';
+	if (by === props.client.getUserId()) return 'me';
+	if (by === props.request.otherUserId) return 'other';
+	return 'unknown';
+});
+const cancelledMessage = computed(() => {
+	void tick.value;
+	return cancellationMessage(props.request.cancellationCode, canceller.value);
 });
 const sas = shallowRef<ShowSasCallbacks | null>(null);
 const reciprocate = shallowRef<ShowQrCodeCallbacks | null>(null);
