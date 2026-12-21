@@ -295,6 +295,6 @@ onBeforeUnmount(hide);
 }
 
 .warn {
-	color: var(--MI_THEME-error);
+	color: var(--MI_THEME-warn);
 }
 </style>
