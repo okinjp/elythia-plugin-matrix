@@ -30,7 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<form v-if="methods.password" class="_gaps_s" @submit.prevent="password">
 			<MkInput v-model="user" type="text" autocomplete="username" :disabled="busy">
 				<template #label>ユーザー名</template>
-				<template #caption>@alice:example.org の形でも、alice だけでもかまいません。</template>
+				<template #caption>@alice:example.org や alice の形式</template>
 			</MkInput>
 			<MkInput v-model="pass" type="password" autocomplete="current-password" :disabled="busy">
 				<template #label>パスワード</template>
