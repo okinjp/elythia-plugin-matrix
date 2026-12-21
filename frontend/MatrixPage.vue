@@ -149,6 +149,13 @@ onBeforeUnmount(deactivate);
 	padding: 16px;
 	max-width: 1100px;
 	margin: 0 auto;
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	// 高さの基準はビューポート (vh) ではなく、本体のページ／ウィンドウの
+	// コンテナ (cqh)。PageWithHeader 自身が body に使う式と同じにし、
+	// ウィンドウで開かれたらウィンドウの高さに追随する
+	min-height: calc(100cqh - (var(--MI-stickyTop, 0px) + var(--MI-stickyBottom, 0px)));
 }
 
 .message {

@@ -10,6 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span :class="$style.meId">{{ client.getUserId() }}</span>
 			<MkButton small @click="emit('logout')">ログアウト</MkButton>
 		</div>
+		<div v-if="notice != null" :class="[$style.syncNotice, { [$style.syncError]: notice.isError }]" data-testid="matrix-sync-state" :data-kind="notice.kind">{{ notice.label }}</div>
 		<SecurityPanel :client="client" :refresh="securityTick" @verifyOwnDevice="verifyOwnDevice"/>
 		<div v-if="verifyError !== ''" :class="$style.error">{{ verifyError }}</div>
 		<MkLoading v-if="!prepared"/>
@@ -32,6 +33,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button class="_button" :class="$style.back" @click="selectedId = null"><i class="ti ti-arrow-left"></i></button>
 			<span :class="$style.roomName">{{ selected.name }}</span>
 		</div>
+		<!-- 狭い画面ではサイドバーが隠れるので、同期の異常はメイン側にも出す (広い画面ではサイドバー側だけ) -->
+		<div v-if="notice != null" :class="[$style.syncNotice, $style.syncNoticeMain, { [$style.syncError]: notice.isError }]" data-testid="matrix-sync-state-main" :data-kind="notice.kind">{{ notice.label }}</div>
 		<CallPanel :key="selected.roomId" :client="client" :room="selected"/>
 		<div ref="scroller" :class="$style.timeline">
 			<div class="_buttons" :class="$style.more">
@@ -86,6 +89,7 @@ import { parseEncryptedFile } from './attachment.js';
 import type { EncryptedFile } from './attachment.js';
 import CallPanel from './CallPanel.vue';
 import { callState } from './callState.js';
+import { syncNotice } from './syncState.js';
 import MxcImage from './MxcImage.vue';
 import SecurityPanel from './SecurityPanel.vue';
 import VerificationPanel from './VerificationPanel.vue';
@@ -102,6 +106,9 @@ const emit = defineEmits<{
 // 変わったことだけを tick で知らせ、表示はその都度 SDK から読み直す。
 const tick = ref(0);
 const prepared = ref(props.client.isInitialSyncComplete());
+// 同期の状態の名前 (SyncState の値)。異常の出し方は syncState.ts が決める
+const syncName = ref('');
+const notice = computed(() => syncNotice(syncName.value, prepared.value));
 const rooms = shallowRef<Room[]>([]);
 // 通話中に Matrix の画面へ戻ったら、通話しているルームを開く (Elythia-Network/elythia#4494)
 const selectedId = ref<string | null>(callState.call != null ? callState.roomId : null);
@@ -212,6 +219,9 @@ function scrollToBottom(): void {
 }
 
 function onSync(state: SyncState): void {
+	// 異常 (Error / Reconnecting など) も含め、状態はすべて表示の判断に渡す。
+	// エラーの中身は出さない (syncState.ts)
+	syncName.value = state;
 	if (state === SyncState.Prepared || state === SyncState.Syncing) {
 		prepared.value = true;
 		refreshRooms();
@@ -298,7 +308,10 @@ onBeforeUnmount(() => {
 .root {
 	display: flex;
 	gap: 16px;
-	min-height: 60vh;
+	// 高さはビューポートではなく、MatrixPage がコンテナ (cqh) から決めた
+	// 残りの高さいっぱいに広がる。ウィンドウで開かれても追随する
+	flex: 1;
+	min-height: 0;
 }
 
 .side {
@@ -307,14 +320,32 @@ onBeforeUnmount(() => {
 	display: flex;
 	flex-direction: column;
 	gap: 2px;
+	min-height: 0;
+	overflow-y: auto;
 }
 
 .main {
 	flex: 1;
 	min-width: 0;
+	min-height: 0;
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
+}
+
+.syncNotice {
+	font-size: 0.85em;
+	opacity: 0.8;
+	padding: 0 2px 4px;
+}
+
+.syncError {
+	color: var(--MI_THEME-error);
+	opacity: 1;
+}
+
+.syncNoticeMain {
+	display: none;
 }
 
 .placeholder {
@@ -330,6 +361,10 @@ onBeforeUnmount(() => {
 
 	.hiddenOnNarrow {
 		display: none;
+	}
+
+	.syncNoticeMain {
+		display: block;
 	}
 }
 
@@ -407,7 +442,7 @@ onBeforeUnmount(() => {
 
 .timeline {
 	flex: 1;
-	max-height: 65vh;
+	min-height: 0;
 	overflow-y: auto;
 	display: flex;
 	flex-direction: column;

@@ -12,7 +12,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<span :class="$style.muted" data-testid="matrix-call-remote-audio" :data-count="callState.remoteAudio">受信している音声: {{ callState.remoteAudio }}</span>
 		<MkA to="/plugin/matrix/call" :class="$style.link" data-testid="matrix-call-open-screen">通話の画面を開く</MkA>
 		<MkButton small danger :disabled="callState.busy" @click="leaveCall">退出する</MkButton>
-		<span :class="$style.muted" data-testid="matrix-call-noise" :data-mode="callState.noiseMode ?? undefined">{{ noiseLabel() }}</span>
 		<span v-if="callState.probablyLeft" :class="$style.error" data-testid="matrix-call-probably-left">homeserverとつながらないため、ほかの人からは退出したように見えています</span>
 		<span v-if="callState.delayedLeave === false" :class="$style.muted" data-testid="matrix-call-no-delayed-leave">このhomeserverは退出の予約に対応していません。回線が切れたりブラウザが落ちたりすると、通話中のまま残ることがあります</span>
 	</template>
@@ -25,9 +24,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<span v-if="members.length > 0" :class="$style.state"><i class="ti ti-phone"></i> 通話に{{ members.length }}人が参加しています</span>
 		<MkButton small :disabled="callState.busy || transport === undefined" @click="join">{{ members.length > 0 ? '通話に参加する' : '通話を始める' }}</MkButton>
 	</template>
-	<MkSwitch :modelValue="callState.noiseSuppression" :disabled="callState.busy || callState.noiseSwitching" data-testid="matrix-call-noise-switch" @update:modelValue="setNoiseSuppression">マイクのノイズ除去(RNNoise)</MkSwitch>
-	<MkButton v-if="callState.call == null && transport != null" small data-testid="matrix-devices-toggle" @click="devicesOpen = !devicesOpen"><i class="ti ti-settings"></i> マイクとスピーカー</MkButton>
-	<DeviceSettings v-if="devicesOpen && callState.call == null" :class="$style.devices"/>
+	<!-- 設定 (ノイズ除去と、通話の前はマイクとスピーカー) は畳んでおく (UI-REVIEW B-2)。
+	     常に出すのは、通話の状態と参加・退出だけにする -->
+	<MkButton v-if="callState.call != null || transport != null" small data-testid="matrix-devices-toggle" @click="settingsOpen = !settingsOpen"><i class="ti ti-settings"></i> 設定</MkButton>
+	<div v-if="settingsOpen" :class="$style.settings">
+		<MkSwitch :modelValue="callState.noiseSuppression" :disabled="callState.busy || callState.noiseSwitching" data-testid="matrix-call-noise-switch" @update:modelValue="setNoiseSuppression">マイクのノイズ除去(RNNoise)</MkSwitch>
+		<span :class="$style.muted" data-testid="matrix-call-noise" :data-mode="callState.noiseMode ?? undefined">{{ noiseLabel() }}</span>
+		<DeviceSettings v-if="callState.call == null" :class="$style.devices"/>
+	</div>
 	<span v-if="members.length > 0" :class="$style.members" data-testid="matrix-call-members">{{ members.join(', ') }}</span>
 	<span v-if="callState.error !== ''" :class="$style.error">{{ callState.error }}</span>
 </div>
@@ -53,8 +57,8 @@ const props = defineProps<{
 // undefined: 確かめている途中、null: この homeserver は通話に対応していない
 const transport = shallowRef<CallTransport | null | undefined>(undefined);
 const tick = ref(0);
-// 通話に入る前に、マイクとスピーカーを選んで試す欄 (#4501)
-const devicesOpen = ref(false);
+// 設定の開閉。通話に入る前は、マイクとスピーカーを選んで試す欄 (#4501) もここに出す
+const settingsOpen = ref(false);
 let session: MatrixRTCSession | null = null;
 let unmounted = false;
 // この欄が見えているか。KeepAlive で退避されると deactivated になる
@@ -131,8 +135,14 @@ onBeforeUnmount(() => {
 	opacity: 0.8;
 }
 
-.devices {
+.settings {
 	flex-basis: 100%;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.devices {
 	max-width: 600px;
 }
 

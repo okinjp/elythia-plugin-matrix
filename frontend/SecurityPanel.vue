@@ -4,7 +4,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div :class="$style.root">
+<div :class="$style.root" data-testid="matrix-security">
+	<div :class="$style.header">
+		<span :class="$style.title"><i class="ti ti-shield"></i> 暗号化と検証</span>
+		<MkButton small data-testid="matrix-security-toggle" @click="toggle">{{ open ? '閉じる' : '開く' }}</MkButton>
+	</div>
+	<div :class="$style.summary">{{ summary }}</div>
+	<template v-if="bodyVisible">
 	<!-- 作った回復鍵は、閉じたら二度と出せない -->
 	<div v-if="recoveryKey != null" class="_gaps_s">
 		<div>回復鍵を保存してください。別のブラウザや端末で、過去の暗号化したメッセージを読むときに使います。なくすと、過去のメッセージは読めなくなります。</div>
@@ -66,15 +72,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div v-if="restoring" :class="$style.muted">過去のメッセージの鍵を取り出しています</div>
 	<div v-else-if="restored != null" :class="$style.muted">過去のメッセージの鍵を{{ restored }}件取り出しました</div>
 	<div v-if="error !== ''" :class="$style.error">{{ error }}</div>
+	</template>
 </div>
 </template>
 
 <script lang="ts" setup>
-import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { CryptoEvent } from 'matrix-js-sdk/lib/crypto-api/index.js';
 import type { MatrixClient } from 'matrix-js-sdk';
 import { MkButton } from '@/plugin-api.js';
 import { createRecoveryKey, restoreKeyBackup, securityState, setUpEncryption, unlockWithRecoveryKey } from './crypto.js';
+import { securitySummary } from './securitySummary.js';
 import type { SecurityState } from './crypto.js';
 import type { AuthPrompt } from './uia.js';
 
@@ -89,6 +97,17 @@ const emit = defineEmits<{
 }>();
 
 const state = shallowRef<SecurityState | null>(null);
+// 畳めるパネル (UI-REVIEW B-2)。要約の1行は常に出し、中身は開いたときだけ。
+// 既定は開いたまま (初回は準備や検証の操作が要る)。畳むかどうかは利用者が決める
+const open = ref(true);
+const summary = computed(() => securitySummary(state.value?.kind ?? null));
+// 認証の途中や回復鍵の表示、エラーは、畳んでいても隠さない
+const bodyVisible = computed(() => open.value || prompt.value != null || recoveryKey.value != null || error.value !== '');
+
+function toggle(): void {
+	open.value = !open.value;
+}
+
 const busy = ref(false);
 const error = ref('');
 const recoveryKey = ref<string | null>(null);
@@ -226,6 +245,21 @@ onBeforeUnmount(() => {
 	border-radius: 6px;
 	background: var(--MI_THEME-panel);
 	font-size: 0.9em;
+}
+
+.header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.title {
+	font-weight: bold;
+}
+
+.summary {
+	opacity: 0.8;
 }
 
 .key {

@@ -101,8 +101,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div :class="$style.controls">
 				<MkSwitch :modelValue="callState.noiseSuppression" :disabled="callState.busy || callState.noiseSwitching" data-testid="matrix-call-noise-switch" @update:modelValue="setNoiseSuppression">マイクのノイズ除去(RNNoise)</MkSwitch>
 				<span :class="$style.muted" data-testid="matrix-call-noise" :data-mode="callState.noiseMode ?? undefined">{{ noiseLabel() }}</span>
+				<!-- マイクとスピーカーの開閉は、ルームの欄 (CallPanel) と同じ形に揃える (UI-REVIEW B-2) -->
+				<MkButton small data-testid="matrix-devices-toggle" @click="devicesOpen = !devicesOpen"><i class="ti ti-settings"></i> マイクとスピーカー</MkButton>
 			</div>
-			<DeviceSettings :class="$style.devices"/>
+			<DeviceSettings v-if="devicesOpen" :class="$style.devices"/>
 		</template>
 		<div v-else :class="$style.idle" data-testid="matrix-call-idle">
 			<div>通話していません。</div>
@@ -114,7 +116,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted } from 'vue';
+import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue';
 import type { MatrixClient } from 'matrix-js-sdk';
 import { MkA, MkButton, MkSwitch, PageWithHeader, definePage } from '@/plugin-api.js';
 import { callState, cameraOn, leaveCall, noiseLabel, screenSharing, setCameraEnabled, setMicrophoneMuted, setNoiseSuppression, setScreenShareEnabled } from './callState.js';
@@ -126,6 +128,9 @@ import VideoView from './VideoView.vue';
 definePage(() => ({ title: '通話', icon: 'ti ti-phone-call' }));
 
 let active = false;
+
+// マイクとスピーカーの欄の開閉 (CallPanel の設定と同じく、普段は畳む)
+const devicesOpen = ref(false);
 
 // 画面を共有している参加者
 const sharing = computed(() => callState.participants.filter(p => p.screen != null));
@@ -226,7 +231,8 @@ onBeforeUnmount(deactivate);
 
 .shareVideo {
 	aspect-ratio: 16 / 9;
-	max-height: 70vh;
+	/* ビューポートではなく、ページ／ウィンドウのコンテナの高さに追随する (UI-REVIEW B-6) */
+	max-height: 70cqh;
 }
 
 .tile {

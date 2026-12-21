@@ -1254,7 +1254,9 @@ test('call: the call screen opens on joining, lists the participants, shows who 
     await loginMatrix(f.page, 'frank');
     for (const t of [e, f]) {
       await t.page.getByRole('button', { name: new RegExp(ROOM_NAME) }).click({ timeout: 30_000 });
-      // 偽のマイクの音は一定の音で、ノイズ除去はこれを弱める。話している印を見るので外す
+      // 偽のマイクの音は一定の音で、ノイズ除去はこれを弱める。話している印を見るので外す。
+      // ノイズ除去のスイッチは「設定」の中にあるので、先に開く
+      await t.page.getByTestId('matrix-devices-toggle').click({ timeout: 30_000 });
       const sw = t.page.getByTestId('matrix-call-noise-switch');
       await expect(sw).toBeVisible({ timeout: 30_000 });
       if (await sw.locator('input').isChecked()) await sw.getByText('マイクのノイズ除去(RNNoise)').click();
@@ -1384,7 +1386,9 @@ test('call: the chosen microphone and speaker are used, switched during the call
     await expect(e.page.getByTestId('matrix-device-mic-missing')).toHaveCount(0);
     // 相手の声は、選んだスピーカーで鳴らす
     await expect.poll(() => e.page.evaluate(() => [...document.querySelectorAll<HTMLAudioElement>('[data-testid="matrix-call-audio"] audio')].map(a => a.sinkId)), { timeout: 30_000 }).toEqual([out1]);
-    // 通話の画面のメーターは、通話のマイクを測る
+    // 通話の画面のメーターは、通話のマイクを測る。マイクとスピーカーの欄は
+    // 「マイクとスピーカー」を押して開く形に揃えたので、先に開く
+    await e.page.getByTestId('matrix-call-screen').getByTestId('matrix-devices-toggle').click({ timeout: 30_000 });
     const callMeter = e.page.getByTestId('matrix-call-screen').getByTestId('matrix-mic-meter');
     await expect.poll(async () => Number(await callMeter.getAttribute('data-level')), { timeout: 30_000 }).toBeGreaterThan(0.05);
 
@@ -1437,7 +1441,9 @@ test('call: the chosen microphone and speaker are used, switched during the call
     await expect(e.page.getByTestId('matrix-device-mic-missing')).toBeVisible({ timeout: 30_000 });
     await recordMicConstraints(e.page);
     await e.page.getByRole('button', { name: '通話に参加する' }).click({ timeout: 30_000 });
-    // 開いたのは既定のマイクで、選んだものから戻ったと分かっている
+    // 開いたのは既定のマイクで、選んだものから戻ったと分かっている。
+    // マイクとスピーカーの欄を開いてから見る
+    await e.page.getByTestId('matrix-call-screen').getByTestId('matrix-devices-toggle').click({ timeout: 30_000 });
     await expect(e.page.getByTestId('matrix-call-screen').getByTestId('matrix-device-mic-missing')).toHaveAttribute('data-fell-back', 'true', { timeout: 30_000 });
     await expect.poll(() => liveMicDevices(e.page), { timeout: 30_000 }).toEqual(['default']);
     await expectHearing(f.page, 1);
