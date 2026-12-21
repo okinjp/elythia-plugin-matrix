@@ -5,13 +5,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <img v-if="src != null" :src="src" :alt="alt" :class="$style.img" loading="lazy"/>
-<div v-else-if="failed" :class="$style.failed">画像を読み込めませんでした</div>
+<div v-else-if="failed" :class="$style.failed">
+	<span>画像を読み込めませんでした</span>
+	<MkButton small @click="retry">再試行</MkButton>
+</div>
 <div v-else :class="$style.placeholder"></div>
 </template>
 
 <script lang="ts" setup>
 import { onBeforeUnmount, ref, watch } from 'vue';
 import type { MatrixClient } from 'matrix-js-sdk';
+import { MkButton } from '@/plugin-api.js';
 import { decryptAttachment, readCapped, safeImageType } from './attachment.js';
 import type { EncryptedFile } from './attachment.js';
 
@@ -76,6 +80,10 @@ async function load(): Promise<void> {
 	}
 }
 
+function retry(): void {
+	void load();
+}
+
 // file はテンプレートで毎回作り直されるので、中身 (ハッシュ) で変化を見る
 watch(() => `${props.mxc} ${props.file?.hashes.sha256 ?? ''}`, () => void load(), { immediate: true });
 
@@ -101,6 +109,9 @@ onBeforeUnmount(() => {
 }
 
 .failed {
+	display: flex;
+	align-items: center;
+	gap: 8px;
 	font-size: 0.85em;
 	opacity: 0.7;
 }
