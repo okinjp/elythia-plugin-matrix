@@ -17,7 +17,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span :class="$style.title" data-testid="matrix-call-active" :data-delayed-leave="callState.delayedLeave ?? undefined"><i class="ti ti-phone-call"></i> {{ callState.roomName }}</span>
 				<span v-if="callState.call.encrypted" :class="$style.muted" data-testid="matrix-call-encryption" :data-key-index="callState.ownKeyIndex"><i class="ti ti-lock"></i> 暗号化しています</span>
 				<span v-else :class="$style.muted" data-testid="matrix-call-encryption"><i class="ti ti-lock-open"></i> 暗号化していません</span>
-				<span :class="$style.muted" data-testid="matrix-call-remote-audio" :data-count="callState.remoteAudio">受信している音声: {{ callState.remoteAudio }}</span>
+				<!-- 受信している音声の数は利用者には出さない。数そのものは e2e と診断のために data-count に残す -->
+				<span data-testid="matrix-call-remote-audio" :data-count="callState.remoteAudio"></span>
 			</div>
 			<div v-if="callState.probablyLeft" :class="$style.error" data-testid="matrix-call-probably-left">homeserverとつながらないため、ほかの人からは退出したように見えています</div>
 			<div v-if="callState.delayedLeave === false" :class="$style.muted" data-testid="matrix-call-no-delayed-leave">このhomeserverは退出の予約に対応していません。回線が切れたりブラウザが落ちたりすると、通話中のまま残ることがあります</div>

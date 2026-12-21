@@ -9,7 +9,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<span :class="$style.state" data-testid="matrix-call-active" :data-delayed-leave="callState.delayedLeave ?? undefined"><i class="ti ti-phone-call"></i> 通話中</span>
 		<span v-if="callState.call?.encrypted" :class="$style.muted" data-testid="matrix-call-encryption" :data-key-index="callState.ownKeyIndex"><i class="ti ti-lock"></i> 暗号化しています</span>
 		<span v-else :class="$style.muted" data-testid="matrix-call-encryption"><i class="ti ti-lock-open"></i> 暗号化していません</span>
-		<span :class="$style.muted" data-testid="matrix-call-remote-audio" :data-count="callState.remoteAudio">受信している音声: {{ callState.remoteAudio }}</span>
+		<!-- 受信している音声の数は利用者には出さない。数そのものは e2e と診断のために data-count に残す -->
+		<span data-testid="matrix-call-remote-audio" :data-count="callState.remoteAudio"></span>
 		<MkA to="/plugin/matrix/call" :class="$style.link" data-testid="matrix-call-open-screen">通話の画面を開く</MkA>
 		<MkButton small danger :disabled="callState.busy" @click="leaveCall">退出する</MkButton>
 		<span :class="$style.muted" data-testid="matrix-call-noise" :data-mode="callState.noiseMode ?? undefined">{{ noiseLabel() }}</span>
@@ -67,7 +68,9 @@ const here = computed(() => callState.call != null && callState.roomId === props
 const members = computed(() => {
 	void tick.value;
 	// 端末ごとの印なので、同じ人の2台目は数えない
-	return [...new Set((session?.memberships ?? []).map(m => m.userId))];
+	const ids = [...new Set((session?.memberships ?? []).map(m => m.userId))];
+	// 通話の画面 (CallPage) と揃えて、ID ではなく表示名を出す (取れなければ ID)
+	return ids.map(id => props.room.getMember(id)?.name ?? id);
 });
 
 function onMemberships(): void {
