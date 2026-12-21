@@ -22,14 +22,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 			@click="selectedId = room.roomId"
 		>
 			<span :class="$style.roomName">{{ room.name }}</span>
-			<i v-if="room.hasEncryptionStateEvent()" class="ti ti-lock" :class="$style.lock"></i>
+			<i v-if="room.hasEncryptionStateEvent()" class="ti ti-lock" :class="$style.lock" title="暗号化されたルーム"></i>
 			<span v-if="unread(room) > 0" :class="$style.badge">{{ unread(room) }}</span>
 		</button>
 	</div>
 
 	<div v-if="selected != null" :class="$style.main">
 		<div :class="$style.roomHeader">
-			<button class="_button" :class="$style.back" @click="selectedId = null"><i class="ti ti-arrow-left"></i></button>
+			<button class="_button" :class="$style.back" aria-label="ルーム一覧に戻る" @click="selectedId = null"><i class="ti ti-arrow-left"></i></button>
 			<span :class="$style.roomName">{{ selected.name }}</span>
 		</div>
 		<CallPanel :key="selected.roomId" :client="client" :room="selected"/>
@@ -62,6 +62,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<textarea v-model="draft" :class="$style.input" rows="2" placeholder="メッセージ" @keydown="onKeydown"></textarea>
 			<MkButton primary type="submit" :disabled="sending || draft.trim() === ''">送信</MkButton>
 		</form>
+		<div :class="$style.hint">Ctrl+Enterで送信（Enterは改行）</div>
 		<div v-if="sendError !== ''" :class="$style.error">{{ sendError }}</div>
 	</div>
 	<div v-else :class="[$style.main, $style.placeholder, $style.hiddenOnNarrow]">ルームを選んでください</div>
@@ -85,6 +86,7 @@ import { MkButton, MkLoading } from '@/plugin-api.js';
 import { parseEncryptedFile } from './attachment.js';
 import type { EncryptedFile } from './attachment.js';
 import CallPanel from './CallPanel.vue';
+import { formatMessageTime } from './time.js';
 import { callState } from './callState.js';
 import MxcImage from './MxcImage.vue';
 import SecurityPanel from './SecurityPanel.vue';
@@ -201,7 +203,7 @@ function bodyOf(ev: MatrixEvent): string {
 }
 
 function formatTime(ts: number): string {
-	return new Date(ts).toLocaleString();
+	return formatMessageTime(ts);
 }
 
 function scrollToBottom(): void {
@@ -461,6 +463,11 @@ onBeforeUnmount(() => {
 	background: var(--MI_THEME-panel);
 	color: inherit;
 	font: inherit;
+}
+
+.hint {
+	font-size: 0.8em;
+	opacity: 0.6;
 }
 
 .error {
