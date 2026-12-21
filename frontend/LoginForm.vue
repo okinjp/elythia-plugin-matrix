@@ -14,6 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div class="_buttons">
 		<MkButton primary :disabled="busy || address.trim() === ''" @click="find">次へ</MkButton>
 	</div>
+	<div v-if="busy" :class="$style.busy"><MkLoading/> 処理しています。応答の遅いhomeserverでは、少し時間がかかります。</div>
 
 	<template v-if="methods != null && baseUrl != null">
 		<div :class="$style.note">{{ baseUrl }}</div>
@@ -22,13 +23,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkButton primary :disabled="busy" @click="oauth">{{ hostOf(baseUrl) }}でログインする</MkButton>
 		</div>
 		<div v-if="methods.sso != null" class="_buttons" data-testid="matrix-login-sso">
-			<MkButton v-if="methods.sso.length === 0" primary :disabled="busy" @click="sso(null)">{{ hostOf(baseUrl) }}でログインする</MkButton>
+			<MkButton v-if="methods.sso.length === 0" primary :disabled="busy" @click="sso(null)">{{ hostOf(baseUrl) }}のSSOでログインする</MkButton>
 			<MkButton v-for="idp in methods.sso" :key="idp.id" :disabled="busy" @click="sso(idp.id)">{{ idp.name }}でログインする</MkButton>
 		</div>
 		<div v-if="methods.password && (methods.oauth != null || methods.sso != null)" :class="$style.note">または、パスワードでログインする</div>
 		<form v-if="methods.password" class="_gaps_s" @submit.prevent="password">
 			<MkInput v-model="user" type="text" autocomplete="username" :disabled="busy">
 				<template #label>ユーザー名</template>
+				<template #caption>@alice:example.org の形でも、alice だけでもかまいません。</template>
 			</MkInput>
 			<MkInput v-model="pass" type="password" autocomplete="current-password" :disabled="busy">
 				<template #label>パスワード</template>
@@ -46,7 +48,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { onMounted, onUnmounted, ref, watch } from 'vue';
-import { MkButton, MkInput } from '@/plugin-api.js';
+import { MkButton, MkInput, MkLoading } from '@/plugin-api.js';
 import { discoverHomeserver, getLoginMethods, passwordLogin, startOAuthLogin, startSsoLogin } from './auth.js';
 import type { LoginMethods } from './auth.js';
 import { takePendingSso } from './session.js';
@@ -186,6 +188,14 @@ function password(): Promise<void> {
 }
 
 .note {
+	font-size: 0.9em;
+	opacity: 0.8;
+}
+
+.busy {
+	display: flex;
+	align-items: center;
+	gap: 8px;
 	font-size: 0.9em;
 	opacity: 0.8;
 }
