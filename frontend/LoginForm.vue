@@ -23,7 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkButton primary :disabled="busy" @click="oauth">{{ hostOf(baseUrl) }}でログインする</MkButton>
 		</div>
 		<div v-if="methods.sso != null" class="_buttons" data-testid="matrix-login-sso">
-			<MkButton v-if="methods.sso.length === 0" primary :disabled="busy" @click="sso(null)">{{ hostOf(baseUrl) }}のSSOでログインする</MkButton>
+			<MkButton v-if="methods.sso.length === 0" primary :disabled="busy" @click="sso(null)">{{ hostOf(baseUrl) }}でログインする</MkButton>
 			<MkButton v-for="idp in methods.sso" :key="idp.id" :disabled="busy" @click="sso(idp.id)">{{ idp.name }}でログインする</MkButton>
 		</div>
 		<div v-if="methods.password && (methods.oauth != null || methods.sso != null)" :class="$style.note">または、パスワードでログインする</div>
