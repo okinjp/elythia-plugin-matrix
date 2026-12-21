@@ -18,12 +18,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 			v-for="room in rooms"
 			:key="room.roomId"
 			class="_button"
-			:class="[$style.roomItem, { [$style.active]: room.roomId === selectedId }]"
+			:class="[$style.roomItem, { [$style.active]: room.roomId === selectedId, [$style.unread]: unread(room) > 0 }]"
 			@click="selectedId = room.roomId"
 		>
-			<span :class="$style.roomName">{{ room.name }}</span>
-			<i v-if="room.hasEncryptionStateEvent()" class="ti ti-lock" :class="$style.lock"></i>
-			<span v-if="unread(room) > 0" :class="$style.badge">{{ unread(room) }}</span>
+			<span :class="$style.roomTop">
+				<span :class="$style.roomName">{{ room.name }}</span>
+				<i v-if="room.hasEncryptionStateEvent()" class="ti ti-lock" :class="$style.lock"></i>
+				<span :class="$style.roomTime">{{ roomTime(room) }}</span>
+			</span>
+			<span :class="$style.roomSub">
+				<span :class="$style.roomPreview">{{ roomPreview(room) ?? '' }}</span>
+				<span v-if="unread(room) > 0" :class="$style.badge">{{ unread(room) }}</span>
+			</span>
 		</button>
 	</div>
 
@@ -35,28 +41,31 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<CallPanel :key="selected.roomId" :client="client" :room="selected"/>
 		<div ref="scroller" :class="$style.timeline">
 			<div class="_buttons" :class="$style.more">
-				<MkButton small :disabled="loadingMore || !canLoadMore" @click="loadMore">前を読む</MkButton>
+				<MkButton small :disabled="loadingMore || !canLoadMore" @click="loadMore">{{ loadingMore ? '読み込み中...' : '前を読む' }}</MkButton>
 			</div>
-			<div v-for="ev in messages" :key="ev.getId() ?? ev.getTxnId()" :class="$style.message">
-				<div :class="$style.sender">
-					<span>{{ ev.sender?.name ?? ev.getSender() }}</span>
-					<span :class="$style.time">{{ formatTime(ev.getTs()) }}</span>
+			<template v-for="row in timelineView" :key="row.key">
+				<div v-if="row.kind === 'day'" :class="$style.daySeparator">{{ row.label }}</div>
+				<div v-else :class="[$style.message, { [$style.continuation]: !row.showSender }]">
+					<div v-if="row.showSender" :class="$style.sender">
+						<span>{{ row.ev.sender?.name ?? row.ev.getSender() }}</span>
+						<span :class="$style.time">{{ formatTime(row.ev.getTs()) }}</span>
+					</div>
+					<div v-if="row.ev.isRedacted()" :class="$style.redacted">(削除されたメッセージ)</div>
+					<div v-else-if="row.ev.isDecryptionFailure()" :class="$style.redacted">(復号できないメッセージ。このブラウザを検証すると読めることがあります)</div>
+					<div v-else-if="row.ev.getType() === 'm.room.encrypted'" :class="$style.redacted">(復号しています)</div>
+					<MxcImage
+						v-else-if="imageOf(row.ev) != null"
+						:client="client"
+						:mxc="imageOf(row.ev)!.mxc"
+						:file="imageOf(row.ev)!.file"
+						:mimetype="imageOf(row.ev)!.mimetype"
+						:alt="row.ev.getContent().body"
+						:width="720"
+						:height="720"
+					/>
+					<div v-else :class="$style.body">{{ bodyOf(row.ev) }}</div>
 				</div>
-				<div v-if="ev.isRedacted()" :class="$style.redacted">(削除されたメッセージ)</div>
-				<div v-else-if="ev.isDecryptionFailure()" :class="$style.redacted">(復号できないメッセージ。このブラウザを検証すると読めることがあります)</div>
-				<div v-else-if="ev.getType() === 'm.room.encrypted'" :class="$style.redacted">(復号しています)</div>
-				<MxcImage
-					v-else-if="imageOf(ev) != null"
-					:client="client"
-					:mxc="imageOf(ev)!.mxc"
-					:file="imageOf(ev)!.file"
-					:mimetype="imageOf(ev)!.mimetype"
-					:alt="ev.getContent().body"
-					:width="720"
-					:height="720"
-				/>
-				<div v-else :class="$style.body">{{ bodyOf(ev) }}</div>
-			</div>
+			</template>
 		</div>
 		<form :class="$style.composer" @submit.prevent="send">
 			<textarea v-model="draft" :class="$style.input" rows="2" placeholder="メッセージ" @keydown="onKeydown"></textarea>
@@ -86,6 +95,8 @@ import { parseEncryptedFile } from './attachment.js';
 import type { EncryptedFile } from './attachment.js';
 import CallPanel from './CallPanel.vue';
 import { callState } from './callState.js';
+import { formatRoomTime, lastMessagePreview } from './roomList.js';
+import { buildTimelineRows, formatDayLabel, scrollTopAfterPrepend, shouldFollowNewMessage } from './timeline.js';
 import MxcImage from './MxcImage.vue';
 import SecurityPanel from './SecurityPanel.vue';
 import VerificationPanel from './VerificationPanel.vue';
@@ -162,6 +173,21 @@ const messages = computed<MatrixEvent[]>(() => {
 	return room.getLiveTimeline().getEvents().filter(ev => ev.getType() === 'm.room.message' || ev.getType() === 'm.room.encrypted');
 });
 
+type TimelineViewRow =
+	| { kind: 'day'; key: string; label: string }
+	| { kind: 'message'; key: string; ev: MatrixEvent; showSender: boolean };
+
+// 並べ方 (日付の区切りと送信者のグルーピング) は timeline.ts が決める。ここでは
+// SDK のイベントと結び付けて、区切りの文言だけを今の時刻で作る
+const timelineView = computed<TimelineViewRow[]>(() => {
+	const items = messages.value;
+	const now = Date.now();
+	return buildTimelineRows(items.map(ev => ({ senderId: ev.getSender() ?? '', ts: ev.getTs() })))
+		.map(row => row.kind === 'day'
+			? { kind: 'day' as const, key: row.key, label: formatDayLabel(row.ts, now) }
+			: { kind: 'message' as const, key: items[row.index].getId() ?? items[row.index].getTxnId() ?? `i${row.index}`, ev: items[row.index], showSender: row.showSender });
+});
+
 const canLoadMore = computed(() => {
 	void tick.value;
 	return selected.value?.getLiveTimeline().getPaginationToken(EventTimeline.BACKWARDS) != null;
@@ -170,6 +196,31 @@ const canLoadMore = computed(() => {
 function unread(room: Room): number {
 	void tick.value;
 	return room.getUnreadNotificationCount(NotificationCountType.Total);
+}
+
+function roomTime(room: Room): string {
+	void tick.value;
+	return formatRoomTime(room.getLastActiveTimestamp(), Date.now());
+}
+
+/**
+ * The last readable message of a room, as a one-line preview. Stops at an
+ * encrypted event: its body cannot be read here, so the room shows no preview
+ * rather than an older message as if it were the latest.
+ */
+function roomPreview(room: Room): string | null {
+	void tick.value;
+	const events = room.getLiveTimeline().getEvents();
+	for (let i = events.length - 1; i >= 0; i--) {
+		const ev = events[i];
+		if (ev.getType() === 'm.room.encrypted') return null;
+		if (ev.getType() !== 'm.room.message') continue;
+		const preview = lastMessagePreview(ev.getContent().body);
+		if (preview == null) return null;
+		const sender = ev.getSender();
+		return sender != null && sender !== props.client.getUserId() ? `${ev.sender?.name ?? sender}: ${preview}` : preview;
+	}
+	return null;
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -222,7 +273,13 @@ function onSync(state: SyncState): void {
 function onTimeline(_ev: MatrixEvent, room: Room | undefined, toStartOfTimeline: boolean | undefined): void {
 	refreshRooms();
 	tick.value++;
-	if (room?.roomId === selectedId.value && toStartOfTimeline !== true) scrollToBottom();
+	if (room?.roomId !== selectedId.value || toStartOfTimeline === true) return;
+	// 履歴を読んでいる最中の新着で、読んでいた位置から引き剥がさない。
+	// 最下部付近にいるときだけ追随する (判断は描画前のスクロール位置でする)
+	const el = scroller.value;
+	if (el == null || shouldFollowNewMessage({ scrollTop: el.scrollTop, clientHeight: el.clientHeight, scrollHeight: el.scrollHeight })) {
+		scrollToBottom();
+	}
 }
 
 function onDecrypted(ev: MatrixEvent): void {
@@ -237,12 +294,21 @@ function onRoomChange(): void {
 async function loadMore(): Promise<void> {
 	const room = selected.value;
 	if (room == null) return;
+	const el = scroller.value;
+	const before = el != null ? { scrollTop: el.scrollTop, clientHeight: el.clientHeight, scrollHeight: el.scrollHeight } : null;
 	loadingMore.value = true;
 	try {
 		await props.client.scrollback(room, 30);
 	} finally {
 		loadingMore.value = false;
 		tick.value++;
+		// 上に継ぎ足した分だけずらして、読んでいた位置を保つ
+		if (before != null) {
+			void nextTick(() => {
+				const el2 = scroller.value;
+				if (el2 != null) el2.scrollTop = scrollTopAfterPrepend(before, el2.scrollHeight);
+			});
+		}
 	}
 }
 
@@ -351,8 +417,8 @@ onBeforeUnmount(() => {
 
 .roomItem {
 	display: flex;
-	align-items: center;
-	gap: 6px;
+	flex-direction: column;
+	gap: 2px;
 	width: 100%;
 	padding: 8px 10px;
 	border-radius: 6px;
@@ -367,13 +433,58 @@ onBeforeUnmount(() => {
 	background: var(--MI_THEME-accentedBg);
 }
 
+.roomTop {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.roomSub {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 1.2em;
+}
+
 .roomName {
 	flex: 1;
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+.roomHeader .roomName {
 	font-weight: bold;
+}
+
+.unread .roomName {
+	font-weight: bold;
+}
+
+.roomTime {
+	flex-shrink: 0;
+	font-size: 0.75em;
+	opacity: 0.6;
+}
+
+.unread .roomTime {
+	color: var(--MI_THEME-accent);
+	opacity: 1;
+}
+
+.roomPreview {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 0.85em;
+	opacity: 0.6;
+}
+
+.unread .roomPreview {
+	opacity: 0.9;
 }
 
 .lock {
@@ -422,6 +533,25 @@ onBeforeUnmount(() => {
 	display: flex;
 	flex-direction: column;
 	gap: 2px;
+}
+
+.continuation {
+	margin-top: -8px;
+}
+
+.daySeparator {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	font-size: 0.8em;
+	opacity: 0.7;
+
+	&::before,
+	&::after {
+		content: '';
+		flex: 1;
+		border-top: solid 1px var(--MI_THEME-divider);
+	}
 }
 
 .sender {
