@@ -15,6 +15,19 @@ const SYNAPSE = 'http://127.0.0.1:18008';
 const PW = 'matrix-e2e-pass';
 const ROOM = `room-${Date.now().toString(36)}`;
 
+// この環境では service worker の登録は必ず失敗する (想定どおり): ブラウザが e2e 用の
+// プライベート CA を信頼しておらず、SW のスクリプト取得には ignoreHTTPSErrors が効かない。
+// 失敗の文面は取得の失敗し方で変わる (証明書エラーになるときと、ネットワークレベルで
+// 失敗して unknown error になるとき) が、どちらも同じ想定どおりの失敗なので、文面では
+// なく「登録が取得の失敗で落ちた」という形で見る。届き方は2形ある: pageerror では
+// 登録失敗の全文 (script が /sw.js であることまで見える)、console では理由の文だけが
+// 来る (この文は SW のスクリプト取得に固有)。応答が返ってきた上での失敗 (404 や
+// MIME タイプの不一致) は文面の形が違うので、従来どおり落とす。
+function isSwRegistrationFetchFailure(message: string): boolean {
+  return /^Failed to register a ServiceWorker for scope \('[^']*'\) with script \('[^']*\/sw\.js'\): .* occurred when fetching the script\.$/.test(message)
+    || /^(?!Failed to register a ServiceWorker).* occurred when fetching the script\.$/.test(message);
+}
+
 async function mx(path: string, init: { method?: string; token?: string; body?: unknown; raw?: Buffer; type?: string } = {}) {
   const headers: Record<string, string> = {};
   if (init.token) headers.Authorization = `Bearer ${init.token}`;
@@ -233,10 +246,10 @@ test('Matrix plugin against Synapse (password login, rooms, read/write, media, p
   expect(await page.evaluate(() => window.localStorage.getItem('elythia-plugin-matrix:session'))).toBeNull();
 
   expect(violations, 'no CSP violations').toEqual([]);
-  // 想定どおりのものだけを除く: 自己署名の証明書で service worker を読めないこと、
+  // 想定どおりのものだけを除く: service worker の登録失敗 (isSwRegistrationFetchFailure)、
   // Synapse に OAuth が無いこと (auth_metadata の 404)、鍵のバックアップが無いこと
   // (room_keys/version の 404。暗号を始めると確かめる)
-  const unexpected = consoleErrors.filter(e => !/SSL certificate error occurred when fetching the script/.test(e)
+  const unexpected = consoleErrors.filter(e => !isSwRegistrationFetchFailure(e)
     && !/_matrix\/client\/v1\/auth_metadata/.test(e)
     && !/_matrix\/client\/v3\/room_keys\/version$/.test(e)
     && !/Failed to load resource: the server responded with a status of 404/.test(e));
@@ -254,8 +267,8 @@ async function openMatrixTab(browser: Browser): Promise<MatrixTab> {
   const page = await ctx.newPage();
   const problems: string[] = [];
   const wasm: string[] = [];
-  // 自己署名の証明書では service worker を登録できない (想定どおり)
-  page.on('pageerror', e => { if (!/SSL certificate error occurred when fetching the script/.test(e.message)) problems.push(`pageerror: ${e.message}`); });
+  // service worker の登録失敗は想定どおり (isSwRegistrationFetchFailure)
+  page.on('pageerror', e => { if (!isSwRegistrationFetchFailure(e.message)) problems.push(`pageerror: ${e.message}`); });
   page.on('console', m => { if (/Content Security Policy/i.test(m.text())) problems.push(m.text()); });
   page.on('response', r => { if (r.url().endsWith('.wasm')) wasm.push(`${r.status()} ${r.headers()['content-type'] ?? ''}`); });
   await page.addInitScript(() => {
